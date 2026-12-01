@@ -35,7 +35,7 @@ export function HorizonCallsPanel({ analysis }: { analysis: Analysis }) {
         {validated
           ? `The main signal (${analysis.signal.headline}) has passed its proven-edge checks on ${analysis.timeframe}.`
           : `The main signal below stays on WAIT until an edge is proven on ${analysis.timeframe}; these calls show the trend lean meanwhile.`}{' '}
-        Hit rate = how often the same rule moved the called way before, vs. the rate you'd get by always guessing the more common direction. A call is tagged
+        The ladder shows the next close that would make each call BUY, HOLD or SELL (same trend rule, every timeframe closing at that price). Hit rate = how often the same rule moved the called way before, vs. the rate you'd get by always guessing the more common direction. A call is tagged
         Proven only when that margin is statistically clear (~95%); Unproven calls describe the trend but are not trade triggers. Probabilities, not
         guarantees; use the stop level.
       </p>
@@ -75,17 +75,12 @@ function CallCard({ call }: { call: HorizonCall }) {
         ))}
         <span className="nums font-normal text-ink-500">· {call.score}/100</span>
       </div>
-      <div className="nums mt-1 text-[9px] leading-snug text-ink-400">
-        {level != null ? (
-          <>Cancel on close {call.action === 'BUY' ? 'below' : 'above'} <span className="text-ink-200">{fmtLevel(level)}</span></>
-        ) : call.breakUp != null && call.breakDown != null ? (
-          <>
-            BUY above <span className="text-ink-200">{fmtLevel(call.breakUp)}</span> · SELL below <span className="text-ink-200">{fmtLevel(call.breakDown)}</span>
-          </>
-        ) : (
-          'Waiting for data'
-        )}
-      </div>
+      <Ladder call={call} />
+      {level != null && (
+        <div className="nums mt-1 text-[9px] leading-snug text-ink-400">
+          Stop: cancel on close {call.action === 'BUY' ? 'below' : 'above'} <span className="text-ink-200">{fmtLevel(level)}</span>
+        </div>
+      )}
       <div className="nums mt-0.5 text-[9px] text-ink-500">
         {tr ? (
           <>
@@ -100,6 +95,68 @@ function CallCard({ call }: { call: HorizonCall }) {
           'Track record: not enough history yet'
         )}
       </div>
+    </div>
+  )
+}
+
+/**
+ * BUY / HOLD / SELL zones for the next close. The zone the price is in now is
+ * highlighted, so all three outcomes are visible — not only the current call.
+ */
+function Ladder({ call }: { call: HorizonCall }) {
+  const { price, buyAbove, sellBelow, reachPct } = call.ladder
+  if (!price) return <div className="mt-1 text-[9px] text-ink-500">Waiting for data</div>
+  const up = price * (1 + reachPct / 100) * 0.9999
+  const down = price * (1 - reachPct / 100) * 1.0001
+  const sellEverywhere = sellBelow != null && sellBelow >= up
+  const buyEverywhere = buyAbove != null && buyAbove <= down
+  const far = `not within ${reachPct}% on one close`
+
+  const rows: { action: CallAction; text: string }[] = [
+    {
+      action: 'BUY',
+      text: buyEverywhere ? `any close (even −${reachPct}%)` : buyAbove != null ? `close ≥ ${fmtLevel(buyAbove)}` : far,
+    },
+    {
+      action: 'HOLD',
+      text:
+        sellEverywhere || buyEverywhere
+          ? far
+          : sellBelow != null && buyAbove != null
+            ? `${fmtLevel(sellBelow)} – ${fmtLevel(buyAbove)}`
+            : sellBelow != null
+              ? `close > ${fmtLevel(sellBelow)}`
+              : buyAbove != null
+                ? `close < ${fmtLevel(buyAbove)}`
+                : `any close within ±${reachPct}%`,
+    },
+    {
+      action: 'SELL',
+      text: sellEverywhere ? `any close (even +${reachPct}%)` : sellBelow != null ? `close ≤ ${fmtLevel(sellBelow)}` : far,
+    },
+  ]
+  return (
+    <div className="mt-1.5 rounded-md border border-white/[0.05] px-1.5 py-1" aria-label={`${call.label} price ladder for the next close`}>
+      <div className="mb-0.5 flex justify-between text-[8px] text-ink-500">
+        <span>Next close →</span>
+        <span className="nums">now {fmtLevel(price)}</span>
+      </div>
+      {rows.map((r) => {
+        const on = r.action === call.action
+        return (
+          <div
+            key={r.action}
+            className="nums flex items-baseline justify-between gap-1 rounded px-1 text-[9px] leading-[1.45]"
+            style={on ? { background: TONE[r.action].soft } : undefined}
+          >
+            <span className="font-semibold" style={{ color: on ? TONE[r.action].color : 'var(--color-ink-400)' }}>
+              {r.action}
+              {on ? ' ◂ now' : ''}
+            </span>
+            <span className={on ? 'text-ink-100' : 'text-ink-400'}>{r.text}</span>
+          </div>
+        )
+      })}
     </div>
   )
 }

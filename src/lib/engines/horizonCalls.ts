@@ -69,6 +69,27 @@ export interface HorizonCall {
   track: CallTrack | null
   /** Whether the rule's past record proves an edge. HOLD is never "proven". */
   evidence: CallEvidence
+  /** Price ladder: the next close that would make this call BUY / HOLD / SELL. */
+  ladder: CallLadder
+}
+
+/**
+ * Where the call flips, if the next candle closed at a given price on every
+ * frame (quoted price, already scaled by k). The trend score only rises as the
+ * close rises, so the flip prices are found by binary search.
+ *
+ *   close ≥ buyAbove              → BUY
+ *   sellBelow < close < buyAbove  → HOLD
+ *   close ≤ sellBelow             → SELL
+ *
+ * null = not reachable within `reachPct` on one close (the trend needs more
+ * candles, not one big bar, to change that far).
+ */
+export interface CallLadder {
+  price: number
+  buyAbove: number | null
+  sellBelow: number | null
+  reachPct: number
 }
 
 export interface HorizonCalls {
@@ -188,6 +209,58 @@ function evidenceOf(action: CallAction, track: CallTrack | null): CallEvidence {
   return action !== 'HOLD' && track.z >= PROVEN_Z ? 'proven' : 'unproven'
 }
 
+/** Weighted blend if the next close on every frame were `price` (raw feed price). */
+function blendAt(spec: Spec, closes: Partial<Record<Timeframe, number[]>>, price: number): number {
+  let w = 0
+  let s = 0
+  for (const f of spec.frames) {
+    const c = closes[f.tf]
+    if (!c) continue
+    s += trendScore([...c, price]) * f.weight
+    w += f.weight
+  }
+  return w ? s / w : 50
+}
+
+/** Lowest price in [lo, hi] whose blend reaches `target` (blend rises with price). */
+function crossAt(spec: Spec, closes: Partial<Record<Timeframe, number[]>>, target: number, lo: number, hi: number): number | null {
+  if (blendAt(spec, closes, hi) < target) return null
+  if (blendAt(spec, closes, lo) >= target) return lo
+  for (let i = 0; i < 28; i++) {
+    const mid = (lo + hi) / 2
+    if (blendAt(spec, closes, mid) >= target) hi = mid
+    else lo = mid
+  }
+  return hi
+}
+
+function buildLadder(spec: Spec, history: Partial<Record<Timeframe, Candle[]>>, k: number): CallLadder {
+  const reachPct = spec.key === 'short' ? 3 : 12
+  const closes: Partial<Record<Timeframe, number[]>> = {}
+  for (const f of spec.frames) {
+    const c = history[f.tf]
+    if (c && c.length >= 60) closes[f.tf] = c.map((x) => x.close)
+  }
+  // Reference price: latest close on the fastest frame that loaded.
+  const fast = spec.frames.map((f) => closes[f.tf]).find((c) => c?.length)
+  if (!fast) return { price: 0, buyAbove: null, sellBelow: null, reachPct }
+  const last = fast[fast.length - 1]
+  const lo = last * (1 - reachPct / 100)
+  const hi = last * (1 + reachPct / 100)
+  const buy = crossAt(spec, closes, BUY_AT, lo, hi)
+  // SELL when blend ≤ SELL_AT, i.e. below the first price whose blend rises above it.
+  //   null from crossAt → still SELL even at +reach, so cap at hi
+  //   lo from crossAt   → not SELL even at −reach, so unreachable (null)
+  const aboveSell = crossAt(spec, closes, SELL_AT + 1e-6, lo, hi)
+  const sell = aboveSell == null ? hi : aboveSell === lo ? null : aboveSell
+  return {
+    price: last * k,
+    buyAbove: buy != null ? buy * k : null,
+    sellBelow: sell != null ? sell * k : null,
+    reachPct,
+  }
+}
+
 function buildOne(spec: Spec, history: Partial<Record<Timeframe, Candle[]>>, k: number, fmt: (v: number) => string): HorizonCall {
   const frames: FrameRead[] = []
   let wSum = 0
@@ -250,6 +323,7 @@ function buildOne(spec: Spec, history: Partial<Record<Timeframe, Candle[]>>, k: 
     breakDown: action === 'HOLD' ? swingLow : null,
     track,
     evidence: evidenceOf(action, track),
+    ladder: buildLadder(spec, history, k),
   }
 }
 
