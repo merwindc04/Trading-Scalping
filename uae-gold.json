@@ -1,0 +1,27 @@
+{
+  "source": "Dubai Jewellery Group suggested retail rate (dubaicityofgold.com)",
+  "unit": "AED per gram",
+  "checkedAt": "2026-12-01T04:58:31.920Z",
+  "board": {
+    "24K": 437,
+    "22K": 404.75,
+    "21K": 388,
+    "18K": 332.75,
+    "14K": 259.5
+  },
+  "boardSeenAt": "2026-12-01T04:58:31.920Z",
+  "history": [
+    {
+      "seenAt": "2026-12-01T04:58:31.920Z",
+      "board": {
+        "24K": 437,
+        "22K": 404.75,
+        "21K": 388,
+        "18K": 332.75,
+        "14K": 259.5
+      },
+      "spotUsd": 3667.7,
+      "premium": 1.009102
+    }
+  ]
+}
