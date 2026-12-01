@@ -2,6 +2,7 @@ import type { Candle, Timeframe } from '@/types/market'
 import { ASSETS } from '@/lib/assets'
 import type { CandleListener, MarketDataProvider, Quote, SourceInfo } from './MarketDataProvider'
 import { DemoMarketDataProvider, demoMarketData } from './DemoMarketDataProvider'
+import { ensureUaeBoard, aedPerGramFactor } from '@/lib/uaeBoard'
 
 /* ============================================================
    LiveMarketDataProvider
@@ -26,14 +27,12 @@ import { DemoMarketDataProvider, demoMarketData } from './DemoMarketDataProvider
 const REST = 'https://data-api.binance.vision/api/v3/klines'
 const WS = 'wss://data-stream.binance.vision/ws'
 
-// Abu Dhabi / UAE gold rate = spot (USD/troy-oz) → AED per gram, 24K purity.
-const USD_AED = 3.6725
-const GRAMS_PER_OZ = 31.1035
-const AED_PER_GRAM_24K = (USD_AED / GRAMS_PER_OZ) * 0.9999
+// Abu Dhabi / UAE gold rate = spot (USD/troy-oz) → AED per gram at the Dubai Jewellery Group
+// board level (see lib/uaeBoard.ts): spot × 3.6725 ÷ 31.1035 × board premium.
 
 /** Each app symbol → its Binance source + optional linear price transform. */
-const SYMBOL_MAP: Record<string, { binance: string; factor?: number }> = {
-  XAUAED: { binance: 'PAXGUSDT', factor: AED_PER_GRAM_24K },
+const SYMBOL_MAP: Record<string, { binance: string; aed?: boolean }> = {
+  XAUAED: { binance: 'PAXGUSDT', aed: true },
   XAUUSD: { binance: 'PAXGUSDT' },
   BTCUSD: { binance: 'BTCUSDT' },
   ETHUSD: { binance: 'ETHUSDT' },
@@ -119,7 +118,7 @@ export class LiveMarketDataProvider implements MarketDataProvider {
       const calibrated = cal != null && cal !== 1
       return {
         mode: 'live',
-        feeds: ['Binance PAXG/USDT — live candles & tape', calibrated ? 'gold-api.com XAU spot — level calibration' : 'XAU spot calibration unavailable (PAXG level used)', ...(symbol === 'XAUAED' ? ['USD/AED peg 3.6725 · 31.1035 g/oz'] : [])],
+        feeds: ['Binance PAXG/USDT — live candles & tape', calibrated ? 'gold-api.com XAU spot — level calibration' : 'XAU spot calibration unavailable (PAXG level used)', ...(symbol === 'XAUAED' ? ['Dubai Jewellery Group board rate — AED/g calibration', 'USD/AED peg 3.6725 · 31.1035 g/oz'] : [])],
         spotCalibrated: calibrated,
         spotPrice: this.xauSpot?.price,
         spotAt: this.xauSpot?.t,
@@ -151,7 +150,8 @@ export class LiveMarketDataProvider implements MarketDataProvider {
       const url = `${REST}?symbol=${mapped.binance}&interval=${INTERVAL_MAP[timeframe]}&limit=${want}`
       const raw = (await fetchJSON(url)) as unknown[][]
       const p = this.precisionFor(symbol)
-      const f = mapped.factor ?? 1
+      if (mapped.aed) await ensureUaeBoard()
+      const f = mapped.aed ? aedPerGramFactor() : 1
 
       // For gold, calibrate PAXG onto true XAU spot so the level matches the
       // real Abu Dhabi / spot-gold quote. cal = trueSpot / PAXG-last-close.
@@ -231,7 +231,7 @@ export class LiveMarketDataProvider implements MarketDataProvider {
     }
 
     const p = this.precisionFor(symbol)
-    const f = mapped.factor ?? 1
+    const factor = () => (mapped.aed ? aedPerGramFactor() : 1)
     const stream = `${mapped.binance.toLowerCase()}@kline_${INTERVAL_MAP[timeframe]}`
     let ws: WebSocket | null = null
     let demoUnsub: (() => void) | null = null
@@ -253,7 +253,7 @@ export class LiveMarketDataProvider implements MarketDataProvider {
           if (!k) return
           const time = Math.floor(Number(k.t) / 1000)
           // Apply the latest spot calibration so live ticks stay on true XAU spot.
-          const m = f * (this.spotCal.get(symbol) ?? 1)
+          const m = factor() * (this.spotCal.get(symbol) ?? 1)
           const candle: Candle = {
             time,
             open: round(Number(k.o) * m, p),

@@ -7,7 +7,6 @@ import type { HorizonKey } from '@/lib/horizons'
 import { DEFAULT_MACRO_VIEW, type MacroKey, type MacroStance, type MacroView } from '@/lib/engines/macro'
 
 export type Purity = '24K' | '22K' | '21K' | '18K'
-export const PURITY_FACTOR: Record<Purity, number> = { '24K': 0.9999, '22K': 0.916, '21K': 0.875, '18K': 0.75 }
 export type ChartType = 'candles' | 'line'
 export interface IntelPanelState {
   collapsed: boolean

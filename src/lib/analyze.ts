@@ -1,3 +1,4 @@
+import { karatRatio } from '@/lib/uaeBoard'
 import type { Candle, Direction, Timeframe, TradingStyle } from '@/types/market'
 import { STYLE_TIMEFRAMES } from '@/types/market'
 import { ASSETS } from '@/lib/assets'
@@ -22,7 +23,7 @@ import type { SourceInfo } from '@/lib/providers/MarketDataProvider'
 import { TIMEFRAME_LABEL } from '@/types/market'
 
 export type Purity = '24K' | '22K' | '21K' | '18K'
-const PURITY: Record<Purity, number> = { '24K': 0.9999, '22K': 0.916, '21K': 0.875, '18K': 0.75 }
+// Karat prices follow the UAE board's own ratios (not a plain purity fraction).
 
 export interface AnalyzeOptions {
   horizon?: HorizonKey
@@ -32,7 +33,7 @@ export interface AnalyzeOptions {
 
 /** Price multiplier for the selected gold purity (only the AED/gram gold symbol is purity-quoted). */
 export function purityScale(symbol: string, purity: Purity = '24K'): number {
-  return symbol === 'XAUAED' ? PURITY[purity] / PURITY['24K'] : 1
+  return symbol === 'XAUAED' ? karatRatio(purity) : 1
 }
 
 export function scaleCandle<T extends Candle>(c: T, k: number): T {

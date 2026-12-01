@@ -1,0 +1,51 @@
+name: Record UAE gold board rate
+
+# Every ~10 minutes, read the Dubai Jewellery Group board rate (the price
+# shown in UAE / Abu Dhabi gold shops) and store it on the `rates` branch as
+# uae-gold.json. The app loads it from raw.githubusercontent.com to calibrate
+# the AED/gram price. Commits only when the board changes (plus a 6-hourly
+# heartbeat), and never touches `main`, so it does not redeploy the site.
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: uae-gold-rates
+  cancel-in-progress: false
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check out the rates branch
+        run: |
+          git fetch origin rates:rates 2>/dev/null || true
+          if git show-ref --verify --quiet refs/heads/rates; then
+            git worktree add rates-wt rates
+          else
+            git worktree add --detach rates-wt
+            cd rates-wt && git checkout --orphan rates && git rm -rfq . && cd ..
+          fi
+      - name: Read the board
+        id: read
+        run: node scripts/fetch-uae-rates.mjs rates-wt/uae-gold.json | tee out.txt
+      - name: Commit if changed
+        if: always()
+        run: |
+          grep -q 'CHANGED=1' out.txt || exit 0
+          cd rates-wt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add uae-gold.json
+          git commit -q -m "UAE gold board rate $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push origin rates
