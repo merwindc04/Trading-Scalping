@@ -375,6 +375,40 @@ export function TradingChart({
       )
     }
 
+    // Trade-call ladder: where the next close turns each call BUY / HOLD / SELL.
+    // Short-term gets solid lines and a shaded HOLD band; long-term gets dotted
+    // lines only when within 5% of price (otherwise it is days away, not hours).
+    if (overlays.signals && analysis.calls) {
+      for (const call of [analysis.calls.short, analysis.calls.long]) {
+        const { price, buyAbove, sellBelow, reachPct } = call.ladder
+        if (!price) continue
+        const isShort = call.key === 'short'
+        const near = (v: number) => Math.abs(v / price - 1) <= (isShort ? reachPct : 5) / 100
+        // Levels capped at the search edge mean "any close" — not a real line.
+        const buy = buyAbove != null && buyAbove > price * (1 - reachPct / 100) * 1.0001 && near(buyAbove) ? buyAbove : null
+        const sell = sellBelow != null && sellBelow < price * (1 + reachPct / 100) * 0.9999 && near(sellBelow) ? sellBelow : null
+        const tag = isShort ? '' : 'LT '
+        const style = isShort ? LineStyle.Solid : LineStyle.SparseDotted
+        if (buy != null)
+          r.priceLines.push(
+            r.candles.createPriceLine({ price: buy, color: 'rgba(79,211,154,0.9)', lineWidth: 1, lineStyle: style, axisLabelVisible: true, title: `${tag}BUY ≥` }),
+          )
+        if (sell != null)
+          r.priceLines.push(
+            r.candles.createPriceLine({ price: sell, color: 'rgba(240,115,108,0.9)', lineWidth: 1, lineStyle: style, axisLabelVisible: true, title: `${tag}SELL ≤` }),
+          )
+        if (isShort && buy != null && sell != null && buy > sell)
+          zonesDraw.push({
+            top: buy,
+            bottom: sell,
+            fill: 'rgba(224,184,102,0.08)',
+            stroke: 'rgba(224,184,102,0.45)',
+            label: `HOLD zone · short-term${call.action === 'HOLD' ? ' · now' : ''}`,
+            emphasis: true,
+          })
+      }
+    }
+
     // Projected Pattern paths — anchor each at the last real candle for continuity.
     const anchor = analysis.candles[analysis.candles.length - 1]
     const anchorPt = { time: asTime(anchor.time), value: anchor.close }
