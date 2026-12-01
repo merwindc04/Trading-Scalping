@@ -37,7 +37,18 @@ export interface CallTrack {
   baseRate: number
   /** Horizon checked, e.g. "2 hours". */
   horizonLabel: string
+  /** Independent samples after discounting overlapping windows. */
+  nEff: number
+  /** How many standard errors the hit rate sits above the guessing rate. */
+  z: number
 }
+
+/**
+ * proven   — past record beats guessing with z ≥ 1.96 (≈95% confidence)
+ * unproven — record exists but does not clearly beat guessing
+ * untested — not enough history to judge
+ */
+export type CallEvidence = 'proven' | 'unproven' | 'untested'
 
 export interface HorizonCall {
   key: 'short' | 'long'
@@ -56,6 +67,8 @@ export interface HorizonCall {
   breakUp: number | null
   breakDown: number | null
   track: CallTrack | null
+  /** Whether the rule's past record proves an edge. HOLD is never "proven". */
+  evidence: CallEvidence
 }
 
 export interface HorizonCalls {
@@ -139,7 +152,7 @@ function replay(candles: Candle[], ahead: number, horizonLabel: string): CallTra
   let hits = 0
   let n = 0
   // Step 2 bars to keep neighbouring (overlapping) calls from inflating n.
-  for (let i = 60; i + ahead < closes.length; i += 2) {
+  for (let i = 60; i + ahead < closes.length; i += STEP) {
     const s = trendScore(closes.slice(0, i + 1))
     if (s > SELL_AT && s < BUY_AT) continue
     const up = closes[i + ahead] > closes[i]
@@ -151,12 +164,28 @@ function replay(candles: Candle[], ahead: number, horizonLabel: string): CallTra
   // Unconditional up/down share over the same bars, for the guessing rate.
   let ups = 0
   let all = 0
-  for (let i = 60; i + ahead < closes.length; i += 2) {
+  for (let i = 60; i + ahead < closes.length; i += STEP) {
     all++
     if (closes[i + ahead] > closes[i]) ups++
   }
   const upShare = all ? ups / all : 0.5
-  return { hitRate: hits / n, n, baseRate: Math.max(upShare, 1 - upShare), horizonLabel }
+  const hitRate = hits / n
+  const baseRate = Math.max(upShare, 1 - upShare)
+  // Calls are 2 bars apart but each is scored over `ahead` bars, so neighbouring
+  // windows overlap. Discount n so overlapping calls don't count as fresh evidence.
+  const nEff = Math.max(1, Math.round((n * STEP) / Math.max(STEP, ahead)))
+  const se = Math.sqrt((baseRate * (1 - baseRate)) / nEff) || 1
+  const z = (hitRate - baseRate) / se
+  return { hitRate, n, baseRate, horizonLabel, nEff, z }
+}
+
+/** z needed to call an edge proven (two-sided ≈95%). */
+const PROVEN_Z = 1.96
+const STEP = 2
+
+function evidenceOf(action: CallAction, track: CallTrack | null): CallEvidence {
+  if (!track) return 'untested'
+  return action !== 'HOLD' && track.z >= PROVEN_Z ? 'proven' : 'unproven'
 }
 
 function buildOne(spec: Spec, history: Partial<Record<Timeframe, Candle[]>>, k: number, fmt: (v: number) => string): HorizonCall {
@@ -220,6 +249,7 @@ function buildOne(spec: Spec, history: Partial<Record<Timeframe, Candle[]>>, k: 
     breakUp: action === 'HOLD' ? swingHigh : null,
     breakDown: action === 'HOLD' ? swingLow : null,
     track,
+    evidence: evidenceOf(action, track),
   }
 }
 

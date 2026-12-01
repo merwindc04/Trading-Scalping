@@ -266,12 +266,23 @@ export function TradingChart({
         const st = analysis.calls?.short.action ?? 'HOLD'
         const lt = analysis.calls?.long.action ?? 'HOLD'
         const both = st === lt
+        // Mark whether each call's past record proves an edge, so the label never
+        // reads as confident as a validated signal when it isn't.
+        const sp = analysis.calls?.short.evidence === 'proven'
+        const lp = analysis.calls?.long.evidence === 'proven'
+        const tag = (p: boolean) => (p ? 'proven' : 'unproven')
+        const label =
+          both && st === 'HOLD'
+            ? 'HOLD'
+            : both && sp === lp
+              ? `${st} · short & long · ${tag(sp)}`
+              : `Short ${st}${st === 'HOLD' ? '' : ` (${tag(sp)})`} · Long ${lt}${lt === 'HOLD' ? '' : ` (${tag(lp)})`}`
         markers.push({
           time: asTime(anchorTime),
           position: st === 'BUY' ? 'belowBar' : 'aboveBar',
           color: st === 'BUY' ? '#4fd39a' : st === 'SELL' ? '#f0736c' : '#e0b866',
           shape: st === 'BUY' ? 'arrowUp' : st === 'SELL' ? 'arrowDown' : 'circle',
-          text: both ? (st === 'HOLD' ? 'HOLD' : `${st} · short & long`) : `Short ${st} · Long ${lt}`,
+          text: label,
           size: 1,
         })
       }

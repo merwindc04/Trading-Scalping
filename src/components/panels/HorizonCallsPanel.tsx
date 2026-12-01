@@ -35,7 +35,8 @@ export function HorizonCallsPanel({ analysis }: { analysis: Analysis }) {
         {validated
           ? `The main signal (${analysis.signal.headline}) has passed its proven-edge checks on ${analysis.timeframe}.`
           : `The main signal below stays on WAIT until an edge is proven on ${analysis.timeframe}; these calls show the trend lean meanwhile.`}{' '}
-        Hit rate = how often the same rule moved the called way before, vs. the rate you'd get by always guessing the more common direction. Probabilities, not
+        Hit rate = how often the same rule moved the called way before, vs. the rate you'd get by always guessing the more common direction. A call is tagged
+        Proven only when that margin is statistically clear (~95%); Unproven calls describe the trend but are not trade triggers. Probabilities, not
         guarantees; use the stop level.
       </p>
     </section>
@@ -64,6 +65,7 @@ function CallCard({ call }: { call: HorizonCall }) {
             {call.strength}
           </span>
         )}
+        {call.action !== 'HOLD' && <EvidenceTag call={call} />}
       </div>
       <div className="mt-1 flex flex-wrap gap-x-1.5 text-[9px] font-semibold">
         {call.frames.map((f) => (
@@ -99,6 +101,31 @@ function CallCard({ call }: { call: HorizonCall }) {
         )}
       </div>
     </div>
+  )
+}
+
+/** "Proven" only when the past record beats guessing with ~95% confidence. */
+function EvidenceTag({ call }: { call: HorizonCall }) {
+  const proven = call.evidence === 'proven'
+  const tr = call.track
+  const tip = proven
+    ? `Proven: the same rule beat guessing by a statistically clear margin (z ${tr?.z.toFixed(1)} on ~${tr?.nEff} independent calls).`
+    : call.evidence === 'untested'
+      ? 'Untested: not enough history to check this rule yet. Treat it as a trend description only.'
+      : `Unproven: the same rule has not clearly beaten guessing (z ${tr?.z.toFixed(1)} on ~${tr?.nEff} independent calls; needs 2.0). Treat it as a trend description, not a trade trigger.`
+  return (
+    <span
+      className="rounded border px-1 py-0.5 text-[8px] font-semibold uppercase tracking-wide"
+      style={
+        proven
+          ? { borderColor: 'var(--color-bull-500)', color: 'var(--color-bull-400)' }
+          : { borderColor: 'color-mix(in oklab, var(--color-ink-500) 60%, transparent)', color: 'var(--color-ink-400)' }
+      }
+      title={tip}
+      aria-label={tip}
+    >
+      {proven ? 'Proven' : call.evidence === 'untested' ? 'Untested' : 'Unproven'}
+    </span>
   )
 }
 
