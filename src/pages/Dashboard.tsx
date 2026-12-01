@@ -16,6 +16,7 @@ import { HistoricalPanel } from '@/components/panels/HistoricalPanel'
 import { MomentumPanel } from '@/components/panels/MomentumPanel'
 import { EventRiskPanel } from '@/components/panels/EventRiskPanel'
 import { UaeGoldPanel } from '@/components/panels/UaeGoldPanel'
+import { WorldPricePanel } from '@/components/panels/WorldPricePanel'
 
 /* Side-panel width: draggable, remembered per browser (falls back to default). */
 const DEFAULT_SIDE_W = 366
@@ -74,10 +75,11 @@ export function Dashboard({ live }: { live: LiveState }) {
     <div className="flex h-full">
       {/* Left rail — watchlist + UAE gold (xl only) */}
       <aside className="hidden w-56 shrink-0 flex-col gap-2 overflow-y-auto scrollbar-thin border-r border-white/[0.05] p-2 xl:flex">
-        <div className="panel flex-1 overflow-hidden p-0">
+        <div className="panel min-h-[300px] flex-1 overflow-hidden p-0">
           <Watchlist />
         </div>
         <UaeGoldPanel />
+        <WorldPricePanel />
       </aside>
 
       {/* Main grid */}
@@ -119,6 +121,10 @@ export function Dashboard({ live }: { live: LiveState }) {
                 <PatternPanel analysis={analysis} />
                 <TradeSetupPanel analysis={analysis} />
                 <ExplainPanel analysis={analysis} />
+                {/* Left rail is hidden below xl — show the World vs Abu Dhabi panel here instead. */}
+                <div className="xl:hidden">
+                  <WorldPricePanel />
+                </div>
               </>
             )}
           </aside>
