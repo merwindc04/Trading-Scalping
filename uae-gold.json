@@ -1,15 +1,22 @@
 {
-  "source": "Dubai Jewellery Group suggested retail rate (dubaicityofgold.com)",
+  "source": "Live XAU spot (Swissquote) + Dubai Jewellery Group suggested retail board (dubaicityofgold.com)",
   "unit": "AED per gram",
-  "checkedAt": "2026-12-01T04:58:31.920Z",
-  "board": {
-    "24K": 437,
-    "22K": 404.75,
-    "21K": 388,
-    "18K": 332.75,
-    "14K": 259.5
+  "checkedAt": "2026-12-01T05:17:31.987Z",
+  "spot": {
+    "at": "2026-12-01T05:17:31.987Z",
+    "xauUsd": 3634.59,
+    "paxgUsd": 3630.34,
+    "basis": 1.001171,
+    "source": "Swissquote XAU/USD"
   },
-  "boardSeenAt": "2026-12-01T04:58:31.920Z",
+  "board": {
+    "24K": 438.5,
+    "22K": 406,
+    "21K": 389.25,
+    "18K": 333.75,
+    "14K": 260.25
+  },
+  "boardSeenAt": "2026-12-01T05:17:31.987Z",
   "history": [
     {
       "seenAt": "2026-12-01T04:58:31.920Z",
@@ -22,6 +29,18 @@
       },
       "spotUsd": 3667.7,
       "premium": 1.009102
+    },
+    {
+      "seenAt": "2026-12-01T05:17:31.987Z",
+      "board": {
+        "24K": 438.5,
+        "22K": 406,
+        "21K": 389.25,
+        "18K": 333.75,
+        "14K": 260.25
+      },
+      "spotUsd": 3634.59,
+      "premium": 1.021791
     }
   ]
 }
