@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { marketData } from '@/lib/providers/LiveMarketDataProvider'
 import { fmt, fmtSigned } from '@/lib/format'
 import { useAppStore, type Purity } from '@/store/appStore'
-import { ensureUaeRates, getUaeRates, onUaeRatesChange, boardStatus, karatRatio, AED_PER_GRAM_PER_USD_OZ, USD_AED, type Karat } from '@/lib/uaeBoard'
+import { ensureUaeRates, onUaeRatesChange, shopPrice, karatRatio, AED_PER_GRAM_PER_USD_OZ, USD_AED, type Karat } from '@/lib/uaeBoard'
 
 /* ============================================================
    UAE Gold module (spec §26)
@@ -63,13 +63,12 @@ export function UaeGoldPanel() {
     }
   }, [])
 
-  const rates = getUaeRates()
-  const board = rates?.board ?? null
-  const status = boardStatus()
+  const shopOf = (k: Karat) => shopPrice(k, g?.spot ?? null)
   const toCcy = (aed: number) => (ccy === 'AED' ? aed : aed / USD_AED)
   const liveAed = (k: Karat) => (g == null ? 0 : g.spot * AED_PER_GRAM_PER_USD_OZ * karatRatio(k))
   const headK = (active ?? '24K') as Karat
-  const boardVal = board?.[headK]
+  const headShop = shopOf(headK)
+  const boardVal = headShop?.value
   const margin = g == null || !boardVal ? null : boardVal - liveAed(headK)
   const marginPct = margin == null ? null : (margin / liveAed(headK)) * 100
 
@@ -108,20 +107,20 @@ export function UaeGoldPanel() {
           <span className="nums gold-text text-2xl font-bold">{fmt(toCcy(liveAed(headK)), 2)}</span>
           <span className="text-[10px] font-medium text-ink-500">{ccy}/g</span>
         </div>
-        {boardVal != null && margin != null && rates?.boardSeenAt && (
+        {boardVal != null && margin != null && headShop && (
           <div
             className="mt-1 text-[9.5px] leading-snug text-ink-400"
-            title={`Dubai Jewellery Group suggested retail rate — the price on UAE / Abu Dhabi shop boards${status === 'stale' ? ' (last known; not refreshed recently)' : ''}`}
+            title={`Dubai Jewellery Group suggested retail rate — the price on UAE / Abu Dhabi shop boards${headShop.estimated ? `. Estimated now from the last official board (${fmt(headShop.official, 2)} AED/g) moved with spot; DJG rounds to 0.25 AED` : ''}`}
           >
-            Shop board (DJG): <span className="nums font-semibold text-ink-200">{fmt(toCcy(boardVal), 2)}</span>
+            Shop board (DJG){headShop.estimated ? ' est.' : ''}: <span className="nums font-semibold text-ink-200">{fmt(toCcy(boardVal), 2)}</span>
             <span className="nums text-ink-500">
               {' '}
               · {fmtSigned(toCcy(margin))} ({fmtSigned(marginPct ?? 0)}%) vs spot
             </span>
             <span className="text-ink-500">
               {' '}
-              · {status === 'stale' ? 'last seen ' : ''}
-              {gstTime(rates.boardSeenAt)} GST
+              · {headShop.estimated ? 'last official ' : ''}
+              {gstTime(headShop.seenAt)} GST
             </span>
           </div>
         )}
@@ -133,13 +132,13 @@ export function UaeGoldPanel() {
           <button
             key={k}
             onClick={() => pick(k)}
-            title={`Chart gold in AED/g at ${k} (live spot)${board?.[k] ? ` · shop board ${fmt(board[k], 2)} AED` : ''}`}
+            title={`Chart gold in AED/g at ${k} (live spot)${shopOf(k) ? ` · shop board ${fmt(shopOf(k)!.value, 2)} AED${shopOf(k)!.estimated ? ' (est.)' : ''}` : ''}`}
             aria-pressed={active === k}
             className={'rounded-md px-2 py-1.5 text-left transition-colors ' + (active === k ? 'bg-gold-500/[0.12] ring-1 ring-gold-500/40' : 'bg-base-800 hover:bg-base-750')}
           >
             <div className="text-[9px] uppercase tracking-wide text-ink-500">{k}</div>
             <div className="nums text-[13px] font-semibold text-gold-100">{fmt(toCcy(liveAed(k)), 2)}</div>
-            <div className="nums text-[8px] text-ink-500">{board?.[k] ? `shop ${fmt(toCcy(board[k]), 2)}` : `${ccy}/g`}</div>
+            <div className="nums text-[8px] text-ink-500">{shopOf(k) ? `shop ${fmt(toCcy(shopOf(k)!.value), 2)}${shopOf(k)!.estimated ? ' est.' : ''}` : `${ccy}/g`}</div>
           </button>
         ))}
       </div>

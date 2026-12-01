@@ -44,6 +44,8 @@ export interface UaeRates {
   spot: SpotRecord | null
   board: Record<string, number> | null
   boardSeenAt: string | null
+  /** Spot (USD/oz) recorded when the current board was first seen. */
+  boardSpotUsd?: number | null
   checkedAt: string
 }
 
@@ -63,12 +65,20 @@ function readStored(): UaeRates | null {
 }
 
 function parse(json: unknown): UaeRates | null {
-  const j = json as { spot?: SpotRecord; board?: Record<string, number>; boardSeenAt?: string; checkedAt?: string }
+  const j = json as {
+    spot?: SpotRecord
+    board?: Record<string, number>
+    boardSeenAt?: string
+    checkedAt?: string
+    history?: { board: Record<string, number>; spotUsd: number }[]
+  }
   if (!j?.checkedAt) return null
   const s = j.spot && j.spot.basis > 0.97 && j.spot.basis < 1.03 && j.spot.xauUsd > 100 ? j.spot : null
   const b = j.board
   const boardOk = !!b && b['24K'] > b['22K'] && b['22K'] > b['21K'] && b['21K'] > b['18K']
-  return { spot: s, board: boardOk ? b! : null, boardSeenAt: boardOk ? j.boardSeenAt ?? j.checkedAt : null, checkedAt: j.checkedAt }
+  const last = j.history?.[j.history.length - 1]
+  const boardSpotUsd = boardOk && last && last.board?.['24K'] === b!['24K'] && last.spotUsd > 100 ? last.spotUsd : null
+  return { spot: s, board: boardOk ? b! : null, boardSeenAt: boardOk ? j.boardSeenAt ?? j.checkedAt : null, boardSpotUsd, checkedAt: j.checkedAt }
 }
 
 /** Load (or refresh) the rates file. Never throws. */
@@ -132,4 +142,37 @@ export type BoardStatus = 'live' | 'stale' | 'none'
 export function boardStatus(): BoardStatus {
   if (!current?.board || !current.boardSeenAt) return 'none'
   return Date.now() - Date.parse(current.checkedAt) < BOARD_FRESH_MS ? 'live' : 'stale'
+}
+
+/* ---------------- Abu Dhabi shop price (board, or an estimate of it) ---------------- */
+
+/**
+ * The rates job re-checks the board every ~10 min and commits at least hourly
+ * while running. If its file is older than this, the board may have moved on.
+ */
+const BOARD_CURRENT_MS = 75 * 60 * 1000
+
+export interface ShopPrice {
+  /** AED per gram to show. */
+  value: number
+  /** Last official DJG board figure. */
+  official: number
+  /** True when `value` is estimated from the last board and how far spot has moved since. */
+  estimated: boolean
+  seenAt: string
+}
+
+/**
+ * Abu Dhabi shop price for a karat. When the recorded board is current it is
+ * shown as-is. When it is old, estimate today's board: last board × (spot now ÷
+ * spot when that board was seen), rounded to DJG's 0.25 AED steps.
+ */
+export function shopPrice(k: Karat, liveSpotUsd: number | null): ShopPrice | null {
+  const r = current
+  const official = r?.board?.[k]
+  if (!r || official == null || !r.boardSeenAt) return null
+  const isCurrent = Date.now() - Date.parse(r.checkedAt) < BOARD_CURRENT_MS
+  if (isCurrent || !liveSpotUsd || !r.boardSpotUsd) return { value: official, official, estimated: false, seenAt: r.boardSeenAt }
+  const est = Math.round(official * (liveSpotUsd / r.boardSpotUsd) * 4) / 4
+  return { value: est, official, estimated: true, seenAt: r.boardSeenAt }
 }

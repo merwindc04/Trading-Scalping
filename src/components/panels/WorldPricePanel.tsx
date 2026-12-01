@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Globe2 } from 'lucide-react'
 import { marketData } from '@/lib/providers/LiveMarketDataProvider'
 import { fmt, fmtSigned } from '@/lib/format'
-import { ensureUaeRates, getUaeRates, onUaeRatesChange, boardStatus, USD_AED, GRAMS_PER_OZ, KARAT_FINENESS, type Karat } from '@/lib/uaeBoard'
+import { ensureUaeRates, onUaeRatesChange, shopPrice, USD_AED, GRAMS_PER_OZ, KARAT_FINENESS, type Karat } from '@/lib/uaeBoard'
 
 /* ============================================================
    World vs Abu Dhabi — side-by-side comparison
@@ -81,9 +81,8 @@ export function WorldPricePanel() {
 
   const unit = UNITS.find((u) => u.key === prefs.unit)!
   const k = prefs.karat
-  const rates = getUaeRates()
-  const board = rates?.board?.[k] ?? null
-  const status = boardStatus()
+  const shop = shopPrice(k, spot?.price ?? null)
+  const board = shop?.value ?? null
 
   // World: spot per troy ounce → per unit, scaled by gold content for lower karats.
   const worldUsd = spot ? (spot.price / GRAMS_PER_OZ) * unit.grams * KARAT_FINENESS[k] : null
@@ -166,8 +165,11 @@ export function WorldPricePanel() {
             <td className="py-1.5 text-right font-semibold text-ink-100">{worldUsd != null ? fmt(worldUsd, dp) : '—'}</td>
           </tr>
           <tr className="border-t border-white/[0.05]">
-            <td className="py-1.5 text-ink-300" title="Dubai Jewellery Group suggested retail rate — the board price in UAE / Abu Dhabi gold shops">
-              Abu Dhabi shop
+            <td
+              className="py-1.5 text-ink-300"
+              title={`Dubai Jewellery Group suggested retail rate — the board price in UAE / Abu Dhabi gold shops${shop?.estimated ? `. Estimated from the last official board (${fmt(shop.official, 2)} AED/g at ${gstTime(shop.seenAt)} GST) moved with spot since; DJG rounds to 0.25 AED` : ''}`}
+            >
+              Abu Dhabi shop{shop?.estimated && <span className="ml-1 text-[9px] text-ink-500">est.</span>}
             </td>
             <td className="py-1.5 text-right font-semibold text-gold-100">{adAed != null ? fmt(adAed, dp) : '—'}</td>
             <td className="py-1.5 text-right font-semibold text-gold-100">{adUsd != null ? fmt(adUsd, dp) : '—'}</td>
@@ -189,7 +191,7 @@ export function WorldPricePanel() {
 
       <p className="mt-2 text-[8.5px] leading-snug text-ink-500">
         World = XAU/USD live spot (Kitco; Swissquote backup), lower karats by gold content. Abu Dhabi = Dubai Jewellery Group shop board
-        {rates?.boardSeenAt ? ` (${status === 'stale' ? 'last seen ' : ''}${gstTime(rates.boardSeenAt)} GST)` : ' (loading…)'}, before making charges and 5% VAT. AED peg 3.6725
+        {shop ? (shop.estimated ? ` — estimated now from the last official board (${fmt(shop.official * (unit.grams), dp)} AED, ${gstTime(shop.seenAt)} GST) moved with spot` : ` (${gstTime(shop.seenAt)} GST)`) : ' (loading…)'}, before making charges and 5% VAT. AED peg 3.6725
         · 1 oz = 31.1035 g · 1 tola = 11.6638 g.
       </p>
     </section>
