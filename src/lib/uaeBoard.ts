@@ -27,8 +27,8 @@ export const KARAT_FINENESS: Record<Karat, number> = { '24K': 1, '22K': 22 / 24,
 const RATES_URL = 'https://raw.githubusercontent.com/merwindc04/Trading-Scalping/rates/uae-gold.json'
 const STORE_KEY = 'aurumpulse-uae-rates-v2'
 const REFRESH_MS = 5 * 60 * 1000
-/** The recorded PAXG→spot gap is trusted for this long. */
-const BASIS_FRESH_MS = 3 * 3600 * 1000
+/** The recorded PAXG→spot gap (a backup to Kitco) moves slowly — trusted for up to a week. */
+const BASIS_FRESH_MS = 7 * 24 * 3600 * 1000
 /** A board older than this is shown as "last known". */
 const BOARD_FRESH_MS = 8 * 3600 * 1000
 

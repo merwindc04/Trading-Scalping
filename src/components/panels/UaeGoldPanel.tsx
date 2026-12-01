@@ -151,7 +151,7 @@ export function UaeGoldPanel() {
         <Change label="Month" value={g?.monthly} />
       </div>
       <p className="mt-2 text-[8.5px] leading-snug text-ink-500">
-        Live = XAU/USD spot{rates?.spot ? ` (Swissquote-calibrated)` : ''} × 3.6725 ÷ 31.1035 per gram; 22K/21K/18K by gold content. Shop = Dubai Jewellery Group board, the price on
+        Live = XAU/USD live spot (Kitco; Swissquote backup) × 3.6725 ÷ 31.1035 per gram; 22K/21K/18K by gold content. Shop = Dubai Jewellery Group board, the price on
         UAE shop boards incl. retail margin. Both exclude making charges and 5% VAT.
       </p>
     </div>

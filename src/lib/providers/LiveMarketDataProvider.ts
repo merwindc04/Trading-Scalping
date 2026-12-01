@@ -57,6 +57,9 @@ const FETCH_TIMEOUT_MS = 7000
 // True XAU spot (no key, CORS-enabled) — used to calibrate the PAXG candle
 // level to the real spot-gold price the UAE market quotes against.
 const GOLD_API = 'https://api.gold-api.com/price/XAU'
+// Kitco's public live spot quote (CORS-enabled, matches broker spot) — preferred.
+const KITCO_URL = 'https://proxy.kitco.com/getPM?symbol=AU&currency=USD'
+const KITCO_TTL_MS = 15000
 const SPOT_TTL_MS = 20000
 const PAXG = 'PAXGUSDT'
 const DEEP_TTL_MS = 10 * 60 * 1000
@@ -74,12 +77,46 @@ export class LiveMarketDataProvider implements MarketDataProvider {
   // Per-symbol multiplier that shifts PAXG onto true XAU spot (applied to ticks too).
   private spotCal = new Map<string, number>()
   // Where the PAXG→spot calibration came from (shown in the data-source info).
-  private calSource: 'swissquote' | 'gold-api' | 'none' = 'none'
+  private calSource: 'kitco' | 'swissquote' | 'gold-api' | 'none' = 'none'
+  private kitco: { t: number; price: number } | null = null
+  private kitcoInflight: Promise<number | null> | null = null
   // Deep (paged) history for edge testing, keyed by Binance symbol.
   private deepCache = new Map<string, { t: number; candles: Candle[] }>()
 
   constructor(demo: DemoMarketDataProvider) {
     this.demo = demo
+  }
+
+  /**
+   * Kitco live XAU/USD spot (mid of bid/ask), cached ~15 s and de-duplicated.
+   * Response is one CSV line: AU,USD,OUNCE,<NY time>,bid,mid,ask,change,change%,low,high
+   */
+  private async fetchKitcoSpot(): Promise<number | null> {
+    if (this.kitco && Date.now() - this.kitco.t < KITCO_TTL_MS) return this.kitco.price
+    if (this.kitcoInflight) return this.kitcoInflight
+    this.kitcoInflight = (async () => {
+      const ctrl = new AbortController()
+      const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS)
+      try {
+        const res = await fetch(KITCO_URL, { signal: ctrl.signal, cache: 'no-store' })
+        if (!res.ok) throw new Error(`HTTP ${res.status}`)
+        const parts = (await res.text()).trim().split(',')
+        if (parts[0] !== 'AU' || parts[1] !== 'USD') throw new Error('unexpected Kitco format')
+        const bid = Number(parts[4])
+        const ask = Number(parts[6])
+        const price = bid > 100 && ask >= bid ? (bid + ask) / 2 : Number(parts[5])
+        if (!(price > 100)) throw new Error('bad Kitco price')
+        this.kitco = { t: Date.now(), price }
+        return price
+      } catch {
+        // Keep a recent good value for a while rather than dropping to a worse source.
+        return this.kitco && Date.now() - this.kitco.t < 10 * 60 * 1000 ? this.kitco.price : null
+      } finally {
+        clearTimeout(timer)
+        this.kitcoInflight = null
+      }
+    })()
+    return this.kitcoInflight
   }
 
   /** Fetch true XAU spot (USD/oz), cached ~20s, de-duplicated across callers. */
@@ -122,12 +159,12 @@ export class LiveMarketDataProvider implements MarketDataProvider {
         mode: 'live',
         feeds: [
           'Binance PAXG/USDT — live candles & tape',
-          !calibrated ? 'XAU spot calibration unavailable (PAXG level used)' : this.calSource === 'swissquote' ? 'Swissquote live XAU/USD — spot calibration (PAXG gap, every ~10 min)' : 'gold-api.com XAU spot — level calibration (fallback)',
+          !calibrated ? 'XAU spot calibration unavailable (PAXG level used)' : this.calSource === 'kitco' ? 'Kitco live XAU/USD — spot calibration' : this.calSource === 'swissquote' ? 'Swissquote XAU/USD — recorded PAXG gap (backup)' : 'gold-api.com XAU spot — level calibration (fallback)',
           ...(symbol === 'XAUAED' ? ['Live spot × USD/AED peg 3.6725 ÷ 31.1035 g/oz', 'Dubai Jewellery Group shop board — shown as reference'] : []),
         ],
         spotCalibrated: calibrated,
-        spotPrice: this.calSource === 'swissquote' ? getUaeRates()?.spot?.xauUsd : this.xauSpot?.price,
-        spotAt: this.calSource === 'swissquote' && getUaeRates()?.spot ? Date.parse(getUaeRates()!.spot!.at) : this.xauSpot?.t,
+        spotPrice: this.calSource === 'kitco' ? this.kitco?.price : this.calSource === 'swissquote' ? getUaeRates()?.spot?.xauUsd : this.xauSpot?.price,
+        spotAt: this.calSource === 'kitco' ? this.kitco?.t : this.calSource === 'swissquote' && getUaeRates()?.spot ? Date.parse(getUaeRates()!.spot!.at) : this.xauSpot?.t,
         note: 'PAXG trades 24/7; moves while the spot market is closed are token moves, not spot.',
       }
     }
@@ -159,18 +196,29 @@ export class LiveMarketDataProvider implements MarketDataProvider {
       const f = mapped.aed ? AED_PER_GRAM_PER_USD_OZ : 1
 
       // For gold, calibrate PAXG onto true XAU spot so the level matches the
-      // real Abu Dhabi / spot-gold quote. Preferred: the PAXG→spot gap measured
-      // against Swissquote's live XAU/USD by the scheduled rates job; fallback:
-      // gold-api.com spot ÷ PAXG last close.
+      // real Abu Dhabi / spot-gold quote. In order of preference:
+      //   1. Kitco live XAU/USD (browser-readable) ÷ PAXG last close
+      //   2. the PAXG→spot gap recorded against Swissquote by the rates job
+      //   3. gold-api.com spot ÷ PAXG last close (reads ~0.7% high at times)
       let cal = 1
       if (mapped.binance === PAXG) {
         const paxgLast = Number(raw[raw.length - 1]?.[4])
-        await ensureUaeRates()
-        const basis = spotBasis()
-        const xau = basis ? null : await this.fetchXauSpot()
-        if (basis) cal = basis
-        else if (xau && paxgLast > 0) cal = xau / paxgLast
-        this.calSource = basis ? 'swissquote' : xau ? 'gold-api' : 'none'
+        const kitco = paxgLast > 0 ? await this.fetchKitcoSpot() : null
+        let basis: number | null = null
+        let xau: number | null = null
+        if (kitco) cal = kitco / paxgLast
+        else {
+          await ensureUaeRates()
+          basis = spotBasis()
+          if (basis) cal = basis
+          else {
+            xau = await this.fetchXauSpot()
+            if (xau && paxgLast > 0) cal = xau / paxgLast
+          }
+        }
+        // Sanity: PAXG never sits more than a few % from spot.
+        if (cal < 0.97 || cal > 1.03) cal = 1
+        this.calSource = cal === 1 ? 'none' : kitco ? 'kitco' : basis ? 'swissquote' : xau ? 'gold-api' : 'none'
         this.spotCal.set(symbol, cal)
       }
 

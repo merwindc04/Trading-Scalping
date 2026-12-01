@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Globe2 } from 'lucide-react'
 import { marketData } from '@/lib/providers/LiveMarketDataProvider'
 import { fmt, fmtSigned } from '@/lib/format'
-import { ensureUaeRates, getUaeRates, onUaeRatesChange, spotBasis, boardStatus, USD_AED, GRAMS_PER_OZ, KARAT_FINENESS, type Karat } from '@/lib/uaeBoard'
+import { ensureUaeRates, getUaeRates, onUaeRatesChange, boardStatus, USD_AED, GRAMS_PER_OZ, KARAT_FINENESS, type Karat } from '@/lib/uaeBoard'
 
 /* ============================================================
    World vs Abu Dhabi — side-by-side comparison
@@ -84,7 +84,6 @@ export function WorldPricePanel() {
   const rates = getUaeRates()
   const board = rates?.board?.[k] ?? null
   const status = boardStatus()
-  const calibrated = spotBasis() != null
 
   // World: spot per troy ounce → per unit, scaled by gold content for lower karats.
   const worldUsd = spot ? (spot.price / GRAMS_PER_OZ) * unit.grams * KARAT_FINENESS[k] : null
@@ -189,7 +188,7 @@ export function WorldPricePanel() {
       </table>
 
       <p className="mt-2 text-[8.5px] leading-snug text-ink-500">
-        World = XAU/USD spot{calibrated ? ' (Swissquote-calibrated)' : ''}, lower karats by gold content. Abu Dhabi = Dubai Jewellery Group shop board
+        World = XAU/USD live spot (Kitco; Swissquote backup), lower karats by gold content. Abu Dhabi = Dubai Jewellery Group shop board
         {rates?.boardSeenAt ? ` (${status === 'stale' ? 'last seen ' : ''}${gstTime(rates.boardSeenAt)} GST)` : ' (loading…)'}, before making charges and 5% VAT. AED peg 3.6725
         · 1 oz = 31.1035 g · 1 tola = 11.6638 g.
       </p>
