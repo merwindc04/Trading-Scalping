@@ -18,6 +18,7 @@ import { runBacktest, type BacktestReport } from '@/lib/engines/backtest'
 import { edgeGateCached, type EdgeGate } from '@/lib/engines/edgeGate'
 import { buildMacro, DEFAULT_MACRO_VIEW, type MacroReport, type MacroView } from '@/lib/engines/macro'
 import { buildDecision, type DecisionReport } from '@/lib/engines/decision'
+import { buildHorizonCalls, CALL_TIMEFRAMES, type HorizonCalls } from '@/lib/engines/horizonCalls'
 import { resolveHorizon, type HorizonKey, type ResolvedHorizon } from '@/lib/horizons'
 import type { SourceInfo } from '@/lib/providers/MarketDataProvider'
 import { TIMEFRAME_LABEL } from '@/types/market'
@@ -107,6 +108,8 @@ export interface Analysis {
   edgeGate: EdgeGate
   macro: MacroReport
   decision: DecisionReport
+  /** Short-term (5m·15m·1H) and long-term (4H·1D·1W) BUY / SELL / HOLD calls. */
+  calls: HorizonCalls
   source: SourceInfo
   purity: Purity
   /** Multiplier applied to raw feed prices (purity); live ticks must use it too. */
@@ -194,7 +197,13 @@ export async function analyze(symbol: string, timeframe: Timeframe, style: Tradi
   const patterns = detectPatterns(candles, structure.swings, snap.atr, patternBias)
   const pattern = patterns[0]
   const historical = findHistoricalAnalogues(corpus, Math.min(50, Math.floor(corpus.length / 6)), 20)
+  // Deeper per-timeframe history for the short/long-term calls (fetched first so the
+  // multi-timeframe matrix reuses the cached candles).
+  const callHist = Object.fromEntries(
+    await Promise.all(CALL_TIMEFRAMES.map(async (tf) => [tf, await marketData.getHistory(symbol, tf, 400).catch(() => [] as Candle[])] as const)),
+  ) as Partial<Record<Timeframe, Candle[]>>
   const [mtf, macro] = await Promise.all([buildMTF(symbol), buildMacro(symbol, opts.macroView ?? DEFAULT_MACRO_VIEW)])
+  const calls = buildHorizonCalls(callHist, k, asset.precision)
   const source: SourceInfo = marketData.getSourceInfo?.(symbol) ?? { mode: marketData.getStatus(symbol), feeds: [marketData.sourceLabel] }
   const horizon = resolveHorizon(opts.horizon ?? 'auto', timeframe, style)
   const backtest = runBacktest(full, horizon.steps)
@@ -410,6 +419,7 @@ export async function analyze(symbol: string, timeframe: Timeframe, style: Tradi
     edgeGate,
     macro,
     decision,
+    calls,
     source,
     purity,
     priceScale: k,

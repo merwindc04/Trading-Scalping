@@ -261,12 +261,17 @@ export function TradingChart({
           size: 2,
         })
       } else {
+        // Main signal is waiting for a proven edge — show the short / long-term
+        // trend calls instead of a bare HOLD, coloured by the short-term call.
+        const st = analysis.calls?.short.action ?? 'HOLD'
+        const lt = analysis.calls?.long.action ?? 'HOLD'
+        const both = st === lt
         markers.push({
           time: asTime(anchorTime),
-          position: 'aboveBar',
-          color: '#e0b866',
-          shape: 'circle',
-          text: 'HOLD',
+          position: st === 'BUY' ? 'belowBar' : 'aboveBar',
+          color: st === 'BUY' ? '#4fd39a' : st === 'SELL' ? '#f0736c' : '#e0b866',
+          shape: st === 'BUY' ? 'arrowUp' : st === 'SELL' ? 'arrowDown' : 'circle',
+          text: both ? (st === 'HOLD' ? 'HOLD' : `${st} · short & long`) : `Short ${st} · Long ${lt}`,
           size: 1,
         })
       }

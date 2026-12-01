@@ -3,6 +3,7 @@ import type { LiveState } from '@/hooks/useAnalysis'
 import { Watchlist } from '@/components/layout/Watchlist'
 import { ChartCard } from '@/components/chart/ChartCard'
 import { SignalPanel } from '@/components/panels/SignalPanel'
+import { HorizonCallsPanel } from '@/components/panels/HorizonCallsPanel'
 import { ChecklistPanel } from '@/components/panels/ChecklistPanel'
 import { EntryConfirmPanel } from '@/components/panels/EntryConfirmPanel'
 import { MoveTrackerPanel } from '@/components/panels/MoveTrackerPanel'
@@ -112,6 +113,7 @@ export function Dashboard({ live }: { live: LiveState }) {
           <aside className="order-2 flex flex-col gap-2 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:overflow-y-auto lg:pr-0.5 scrollbar-thin">
             {analysis && (
               <>
+                <HorizonCallsPanel analysis={analysis} />
                 <ChecklistPanel analysis={analysis} price={price} />
                 <EntryConfirmPanel analysis={analysis} price={price} />
                 <SignalPanel analysis={analysis} />
