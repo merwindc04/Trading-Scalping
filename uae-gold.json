@@ -1,12 +1,12 @@
 {
   "source": "Live XAU spot (Swissquote) + Dubai Jewellery Group suggested retail board (dubaicityofgold.com)",
   "unit": "AED per gram",
-  "checkedAt": "2026-12-27T16:24:42.472Z",
+  "checkedAt": "2026-12-27T20:54:20.198Z",
   "spot": {
-    "at": "2026-12-27T16:24:42.472Z",
+    "at": "2026-12-27T20:54:20.198Z",
     "xauUsd": 3636.4,
-    "paxgUsd": 3619.04,
-    "basis": 1.004797,
+    "paxgUsd": 3622.16,
+    "basis": 1.003931,
     "source": "Swissquote XAU/USD"
   },
   "board": {
